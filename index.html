@@ -73,7 +73,9 @@ footer{position:fixed;bottom:0;left:0;right:0;background:rgba(255,255,255,.96);b
 footer button{flex:1;padding:11px;border:none;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;}
 #btnAll{background:var(--brand);color:#fff;}
 #btnReset{background:#eef2f7;color:#5b6472;}
-#btnQuiz{background:#1a7a4a;color:#fff;}
+#btnQuizToggle{background:var(--brand);color:#fff;}
+#btnPrev{background:#eef2f7;color:#5b6472;}
+#btnNext{background:#1a7a4a;color:#fff;}
 
 /* 模式切换 */
 .mode-switch{display:flex;background:#f0f2f5;border-radius:10px;padding:3px;margin:14px 0 4px;gap:3px;}
@@ -89,10 +91,6 @@ footer button{flex:1;padding:11px;border:none;border-radius:10px;font-size:14px;
 .quiz-q{font-size:18px;font-weight:700;line-height:1.5;margin:6px 0 4px;}
 .quiz-tag{display:inline-block;font-size:11px;background:var(--tag);color:var(--tag-ink);
   padding:2px 8px;border-radius:20px;margin:4px 2px 0;}
-.quiz-actions{display:flex;gap:10px;margin-top:16px;}
-.quiz-actions button{flex:1;padding:12px;border:none;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;}
-.quiz-actions .btn-answer{background:var(--brand);color:#fff;}
-.quiz-actions .btn-next{background:#eef2f7;color:#5b6472;}
 .quiz-answer{display:none;margin-top:16px;text-align:left;border-top:1px dashed var(--line);padding-top:12px;animation:fade .25s ease;}
 .quiz-answer.show{display:block;}
 .quiz-empty{text-align:center;color:var(--sub);padding:40px 0;}
@@ -125,7 +123,9 @@ footer button{flex:1;padding:11px;border:none;border-radius:10px;font-size:14px;
 <footer>
   <button id="btnAll">显示全部答案</button>
   <button id="btnReset">全部收起</button>
-  <button id="btnQuiz">随机抽一题</button>
+  <button id="btnPrev" style="display:none">上一题</button>
+  <button id="btnQuizToggle" style="display:none">收起答案</button>
+  <button id="btnNext" style="display:none">下一题</button>
 </footer>
 
 <script>
@@ -552,7 +552,9 @@ const listWrap = document.getElementById('listWrap');
 const quizWrap = document.getElementById('quizWrap');
 const modeListBtn = document.getElementById('modeList');
 const modeQuizBtn = document.getElementById('modeQuiz');
-const btnQuiz = document.getElementById('btnQuiz');
+const btnPrev = document.getElementById('btnPrev');
+const btnQuizToggle = document.getElementById('btnQuizToggle');
+const btnNext = document.getElementById('btnNext');
 
 let quizShown = false; // 当前题的答案是否已显示
 let quizDeck = [];   // 当前一轮的洗牌顺序（题目索引）
@@ -583,6 +585,26 @@ function answerHTML(d) {
   return html;
 }
 
+// 当前题目索引（负数表示未开始）
+function currentQuizIdx() {
+  return (quizDeck.length && quizPos < quizDeck.length) ? quizDeck[quizPos] : -1;
+}
+
+// 切换当前题答案的显示/收起（由底部按钮触发）
+function toggleQuizAnswer(show) {
+  const box = document.getElementById('quizAnsBox');
+  if (!box) return;
+  if (show && !quizShown) {
+    quizShown = true;
+    box.classList.add('show');
+    btnQuizToggle.textContent = '收起答案';
+  } else if (!show) {
+    quizShown = false;
+    box.classList.remove('show');
+    btnQuizToggle.textContent = '显示答案';
+  }
+}
+
 function renderQuiz() {
   if (flat.length === 0) {
     quizWrap.innerHTML = '<div class="quiz-empty">暂无题目</div>';
@@ -604,26 +626,14 @@ function renderQuiz() {
       '<div class="quiz-chap">本轮 ' + posInRound + ' / ' + totalInRound + ' 题 · ' + d.chap + '</div>' +
       '<div class="quiz-q">' + d.q + '</div>' +
       (d.tag ? '<div class="quiz-tag">' + d.tag + '</div>' : '') +
-      '<div class="quiz-actions">' +
-        '<button class="btn-answer" id="quizAnswer">显示答案</button>' +
-        '<button class="btn-next" id="quizNext">下一题</button>' +
-      '</div>' +
       '<div class="quiz-answer" id="quizAnsBox">' + answerHTML(d) + '</div>' +
     '</div>';
   quizWrap.innerHTML = html;
 
-  document.getElementById('quizAnswer').addEventListener('click', () => {
-    quizShown = !quizShown;
-    const box = document.getElementById('quizAnsBox');
-    const btn = document.getElementById('quizAnswer');
-    if (quizShown) { box.classList.add('show'); btn.textContent = '收起答案'; }
-    else { box.classList.remove('show'); btn.textContent = '显示答案'; }
-  });
-  document.getElementById('quizNext').addEventListener('click', () => {
-    quizPos++;
-    renderQuiz();
-    window.scrollTo({top:0, behavior:'smooth'});
-  });
+  // 同步底部按钮状态
+  btnQuizToggle.textContent = '显示答案';
+  btnPrev.disabled = (quizPos === 0);
+  btnPrev.style.opacity = (quizPos === 0) ? '0.4' : '1';
   window.scrollTo({top:0, behavior:'smooth'});
 }
 
@@ -635,7 +645,9 @@ function switchMode(mode) {
     modeQuizBtn.classList.add('active');
     btnAll.style.display = 'none';
     btnReset.style.display = 'none';
-    btnQuiz.style.display = 'block';
+    btnPrev.style.display = 'block';
+    btnQuizToggle.style.display = 'block';
+    btnNext.style.display = 'block';
     renderQuiz();
   } else {
     listWrap.style.display = 'block';
@@ -644,13 +656,31 @@ function switchMode(mode) {
     modeQuizBtn.classList.remove('active');
     btnAll.style.display = 'block';
     btnReset.style.display = 'block';
-    btnQuiz.style.display = 'none';
+    btnPrev.style.display = 'none';
+    btnQuizToggle.style.display = 'none';
+    btnNext.style.display = 'none';
   }
 }
 
 modeListBtn.addEventListener('click', () => switchMode('list'));
 modeQuizBtn.addEventListener('click', () => switchMode('quiz'));
-btnQuiz.addEventListener('click', () => switchMode('quiz'));
+
+// 上一题
+btnPrev.addEventListener('click', () => {
+  if (quizPos > 0) {
+    quizPos--;
+    renderQuiz();
+  }
+});
+// 收起/显示答案
+btnQuizToggle.addEventListener('click', () => {
+  toggleQuizAnswer(!quizShown);
+});
+// 下一题
+btnNext.addEventListener('click', () => {
+  quizPos++;
+  renderQuiz();
+});
 
 updateProgress();
 </script>
