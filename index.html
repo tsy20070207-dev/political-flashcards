@@ -73,6 +73,29 @@ footer{position:fixed;bottom:0;left:0;right:0;background:rgba(255,255,255,.96);b
 footer button{flex:1;padding:11px;border:none;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;}
 #btnAll{background:var(--brand);color:#fff;}
 #btnReset{background:#eef2f7;color:#5b6472;}
+#btnQuiz{background:#1a7a4a;color:#fff;}
+
+/* 模式切换 */
+.mode-switch{display:flex;background:#f0f2f5;border-radius:10px;padding:3px;margin:14px 0 4px;gap:3px;}
+.mode-switch button{flex:1;padding:9px 0;border:none;border-radius:8px;background:transparent;
+  font-size:14px;font-weight:600;color:#5b6472;cursor:pointer;transition:.15s;}
+.mode-switch button.active{background:#fff;color:var(--brand);box-shadow:0 1px 4px rgba(0,0,0,.08);}
+
+/* 抽题模式 */
+.quiz-card{text-align:center;padding:24px 16px;}
+.quiz-badge{display:inline-block;font-size:12px;font-weight:700;color:#1a7a4a;background:#e5f4ec;
+  padding:3px 12px;border-radius:20px;margin-bottom:10px;}
+.quiz-chap{font-size:12.5px;color:var(--sub);margin-bottom:6px;}
+.quiz-q{font-size:18px;font-weight:700;line-height:1.5;margin:6px 0 4px;}
+.quiz-tag{display:inline-block;font-size:11px;background:var(--tag);color:var(--tag-ink);
+  padding:2px 8px;border-radius:20px;margin:4px 2px 0;}
+.quiz-actions{display:flex;gap:10px;margin-top:16px;}
+.quiz-actions button{flex:1;padding:12px;border:none;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;}
+.quiz-actions .btn-answer{background:var(--brand);color:#fff;}
+.quiz-actions .btn-next{background:#eef2f7;color:#5b6472;}
+.quiz-answer{display:none;margin-top:16px;text-align:left;border-top:1px dashed var(--line);padding-top:12px;animation:fade .25s ease;}
+.quiz-answer.show{display:block;}
+.quiz-empty{text-align:center;color:var(--sub);padding:40px 0;}
 </style>
 </head>
 <body>
@@ -85,16 +108,24 @@ footer button{flex:1;padding:11px;border:none;border-radius:10px;font-size:14px;
 </header>
 
 <div class="wrap">
-  <div class="progress">
-    <span>已显示答案</span><span><span id="done">0</span> / <span id="total">0</span> <span class="pct" id="pct">0%</span></span>
+  <div class="mode-switch">
+    <button id="modeList" class="active">顺序刷题</button>
+    <button id="modeQuiz">随机抽题</button>
   </div>
-  <div class="bar"><i id="barFill" style="width:0%"></i></div>
-  <div id="list"></div>
+  <div id="listWrap">
+    <div class="progress">
+      <span>已显示答案</span><span><span id="done">0</span> / <span id="total">0</span> <span class="pct" id="pct">0%</span></span>
+    </div>
+    <div class="bar"><i id="barFill" style="width:0%"></i></div>
+    <div id="list"></div>
+  </div>
+  <div id="quizWrap" style="display:none"></div>
 </div>
 
 <footer>
   <button id="btnAll">显示全部答案</button>
   <button id="btnReset">全部收起</button>
+  <button id="btnQuiz">随机抽一题</button>
 </footer>
 
 <script>
@@ -505,6 +536,97 @@ document.getElementById('btnReset').addEventListener('click', () => {
   flat.forEach(item => toggle(item, false));
   window.scrollTo({top:0, behavior:'smooth'});
 });
+
+/* ===== 随机抽题模式 ===== */
+const listWrap = document.getElementById('listWrap');
+const quizWrap = document.getElementById('quizWrap');
+const modeListBtn = document.getElementById('modeList');
+const modeQuizBtn = document.getElementById('modeQuiz');
+const btnQuiz = document.getElementById('btnQuiz');
+
+let quizShown = false; // 当前抽到的题答案是否已显示
+let quizHistory = []; // 已抽过的题索引，避免重复
+
+function answerHTML(d) {
+  let html = '<div class="ans-label">答案要点</div><ol>';
+  d.a.forEach(p => { html += '<li>' + p + '</li>'; });
+  html += '</ol>';
+  if (d.tip) html += '<div class="tip"><b>点拨：</b>' + d.tip + '</div>';
+  return html;
+}
+
+function pickQuiz() {
+  let pool = flat.map((_, i) => i).filter(i => !quizHistory.includes(i));
+  if (pool.length === 0) {
+    // 全部抽完，重置
+    quizHistory = [];
+    pool = flat.map((_, i) => i);
+  }
+  const idx = pool[Math.floor(Math.random() * pool.length)];
+  quizHistory.push(idx);
+  return idx;
+}
+
+function renderQuiz() {
+  if (flat.length === 0) {
+    quizWrap.innerHTML = '<div class="quiz-empty">暂无题目</div>';
+    return;
+  }
+  const idx = pickQuiz();
+  const d = flat[idx].d;
+  quizShown = false;
+  let html =
+    '<div class="card quiz-card">' +
+      '<div class="quiz-badge">随机抽题</div>' +
+      '<div class="quiz-chap">' + d.chap + '</div>' +
+      '<div class="quiz-q">' + d.q + '</div>' +
+      (d.tag ? '<div class="quiz-tag">' + d.tag + '</div>' : '') +
+      '<div class="quiz-actions">' +
+        '<button class="btn-answer" id="quizAnswer">显示答案</button>' +
+        '<button class="btn-next" id="quizNext">下一题</button>' +
+      '</div>' +
+      '<div class="quiz-answer" id="quizAnsBox">' + answerHTML(d) + '</div>' +
+    '</div>';
+  quizWrap.innerHTML = html;
+
+  document.getElementById('quizAnswer').addEventListener('click', () => {
+    quizShown = !quizShown;
+    const box = document.getElementById('quizAnsBox');
+    const btn = document.getElementById('quizAnswer');
+    if (quizShown) { box.classList.add('show'); btn.textContent = '收起答案'; }
+    else { box.classList.remove('show'); btn.textContent = '显示答案'; }
+  });
+  document.getElementById('quizNext').addEventListener('click', () => {
+    renderQuiz();
+    window.scrollTo({top:0, behavior:'smooth'});
+  });
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+
+function switchMode(mode) {
+  if (mode === 'quiz') {
+    listWrap.style.display = 'none';
+    quizWrap.style.display = 'block';
+    modeListBtn.classList.remove('active');
+    modeQuizBtn.classList.add('active');
+    btnAll.style.display = 'none';
+    btnReset.style.display = 'none';
+    btnQuiz.style.display = 'block';
+    renderQuiz();
+  } else {
+    listWrap.style.display = 'block';
+    quizWrap.style.display = 'none';
+    modeListBtn.classList.add('active');
+    modeQuizBtn.classList.remove('active');
+    btnAll.style.display = 'block';
+    btnReset.style.display = 'block';
+    btnQuiz.style.display = 'none';
+  }
+}
+
+modeListBtn.addEventListener('click', () => switchMode('list'));
+modeQuizBtn.addEventListener('click', () => switchMode('quiz'));
+btnQuiz.addEventListener('click', () => switchMode('quiz'));
 
 updateProgress();
 </script>
