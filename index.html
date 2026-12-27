@@ -554,8 +554,26 @@ const modeListBtn = document.getElementById('modeList');
 const modeQuizBtn = document.getElementById('modeQuiz');
 const btnQuiz = document.getElementById('btnQuiz');
 
-let quizShown = false; // 当前抽到的题答案是否已显示
-let quizHistory = []; // 已抽过的题索引，避免重复
+let quizShown = false; // 当前题的答案是否已显示
+let quizDeck = [];   // 当前一轮的洗牌顺序（题目索引）
+let quizPos = 0;     // 当前轮进行到第几题（0-based）
+let quizRound = 0;   // 当前是第几轮
+
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// 洗牌开一轮：全部题目随机打乱成一个固定顺序
+function newDeck() {
+  quizDeck = shuffle(flat.map((_, i) => i));
+  quizPos = 0;
+  quizRound++;
+}
 
 function answerHTML(d) {
   let html = '<div class="ans-label">答案要点</div><ol>';
@@ -565,30 +583,25 @@ function answerHTML(d) {
   return html;
 }
 
-function pickQuiz() {
-  let pool = flat.map((_, i) => i).filter(i => !quizHistory.includes(i));
-  if (pool.length === 0) {
-    // 全部抽完，重置
-    quizHistory = [];
-    pool = flat.map((_, i) => i);
-  }
-  const idx = pool[Math.floor(Math.random() * pool.length)];
-  quizHistory.push(idx);
-  return idx;
-}
-
 function renderQuiz() {
   if (flat.length === 0) {
     quizWrap.innerHTML = '<div class="quiz-empty">暂无题目</div>';
     return;
   }
-  const idx = pickQuiz();
+  // 无牌或本轮已抽完 → 重新洗牌开新轮
+  if (quizDeck.length === 0 || quizPos >= quizDeck.length) {
+    newDeck();
+  }
+  const idx = quizDeck[quizPos];
   const d = flat[idx].d;
   quizShown = false;
+  const posInRound = quizPos + 1;   // 本轮第几题（1-based）
+  const totalInRound = quizDeck.length;
+
   let html =
     '<div class="card quiz-card">' +
-      '<div class="quiz-badge">随机抽题</div>' +
-      '<div class="quiz-chap">' + d.chap + '</div>' +
+      '<div class="quiz-badge">随机抽题 · 第 ' + quizRound + ' 轮</div>' +
+      '<div class="quiz-chap">本轮 ' + posInRound + ' / ' + totalInRound + ' 题 · ' + d.chap + '</div>' +
       '<div class="quiz-q">' + d.q + '</div>' +
       (d.tag ? '<div class="quiz-tag">' + d.tag + '</div>' : '') +
       '<div class="quiz-actions">' +
@@ -607,6 +620,7 @@ function renderQuiz() {
     else { box.classList.remove('show'); btn.textContent = '显示答案'; }
   });
   document.getElementById('quizNext').addEventListener('click', () => {
+    quizPos++;
     renderQuiz();
     window.scrollTo({top:0, behavior:'smooth'});
   });
